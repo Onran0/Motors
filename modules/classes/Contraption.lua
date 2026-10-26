@@ -31,6 +31,7 @@ function Contraption.new(origin, glue_areas, id)
     self.rotation = { 0, 0, 0 }
     self.active = true
 
+    self.bind_entities = { }
     self.loaded = true
     self.deferred_data = nil
 
@@ -164,6 +165,7 @@ function Contraption:wakeup()
     self.origin = tbl.origin
     self.rotation = tbl.rotation
     self.blocks = blocks
+    self.bind_entities = { }
 
     self.deferred_data = nil
     self.loaded = true
@@ -211,7 +213,7 @@ function Contraption:get_unrotated_local_pos(block_world_pos)
     local current_rel_pos = vec3.sub(block_world_pos, self.origin)
 
     local rot_vec = self.rotation
-    local rot_matrix = UTILS.vec_to_mat(rot_vec)
+    local rot_matrix = UTILS.euler_to_mat4(rot_vec)
     local inv_rot_matrix = mat4.inverse(rot_matrix)
 
     local base_rel_pos = mat4.mul(inv_rot_matrix, current_rel_pos)
@@ -230,8 +232,89 @@ function Contraption:on_update(pos)
     end
 end
 
+local MIN_HEIGHT_TO_BIND_ENTITY = 0.001
+local MIN_XZ_SQR_DIST_TO_BIND_ENTITY = 0.5^2
+
+function Contraption.tick_contraptions()
+    if ENABLE_ENTITIES_BIND_TO_CONTR then
+        for _, contr in pairs(CONTRAPTIONS) do
+            local t = contr.bind_entities
+
+            if #t > 0 then
+                for i = 1, #t do
+                    t[i] = nil
+                end
+            end
+        end
+
+        local function try_to_bind_entity(entity, pid)
+            local tsf, body = entity.transform, entity.rigidbody
+
+            local center_down = tsf:get_pos()
+
+            center_down[2] = center_down[2] - body:get_size()[2] / 2
+
+            for _, contr in pairs(CONTRAPTIONS) do
+                if contr.loaded then
+                    for _, block in pairs(contr.blocks) do
+                        for _, ent_bind_point in ipairs(block.logic.get_entity_bind_points()) do
+                            local a, b = ent_bind_point, center_down
+
+                            if math.abs(a[2] - b[2]) < MIN_HEIGHT_TO_BIND_ENTITY then
+                                if ((a[1] - b[1])^2 + (a[3] - b[3])^2) <= MIN_XZ_SQR_DIST_TO_BIND_ENTITY then
+                                    local bind_entities = contr.bind_entities
+
+                                    bind_entities[#bind_entities + 1] = {
+                                        entity = entity,
+                                        pid = pid,
+                                    }
+
+                                    goto ret
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+
+            ::ret::
+        end
+
+        if BIND_TO_CONTR_ONLY_PLAYERS then
+            for _, id in ipairs(player.get_all()) do
+                if not player.is_suspended(id) then
+                    try_to_bind_entity(entities.get(player.get_entity(id)), pid)
+                end
+            end
+        else
+            for _, entity in pairs(entities.get_all()) do
+                if not table.has(EXCLUDE_ENTITIES_FROM_BIND_TO_CONTR, entity:def_name()) and
+                        entity.rigidbody:get_body_type() == "dynamic"
+                then
+                    local pid
+
+                    if entity:def_name() == "base:player" then
+                        local uid = entity:get_uid()
+
+                        for _, id in ipairs(player.get_all()) do
+                            if not player.is_suspended(id) then
+                                if player.get_entity(id) == uid then
+                                    pid = id
+                                    break
+                                end
+                            end
+                        end
+                    end
+
+                    try_to_bind_entity(entity, pid)
+                end
+            end
+        end
+    end
+end
+
 function Contraption:get_world_pos_and_rot(local_pos, base_rot)
-    local rotation_matrix = UTILS.vec_to_mat(self.rotation)
+    local rotation_matrix = UTILS.euler_to_mat4(self.rotation)
 
     local rotated_pos = mat4.mul(rotation_matrix, vec3.add(local_pos, { -0.5, 0, -0.5 }))
     local world_pos = vec3.add(vec3.add(self.origin, { 0.5, 0, 0.5 }), rotated_pos)
@@ -356,9 +439,62 @@ function Contraption:__get_blocks_data()
     return data
 end
 
+function Contraption:update_bound_entities()
+    if ENABLE_ENTITIES_BIND_TO_CONTR then
+        local centered_origin = vec3.add(self.origin, { 0.5, 0.5, 0.5 })
+
+        local delta_rotation
+
+        if self.prev_rotation then
+            delta_rotation = UTILS.eulers_delta(self.rotation, self.prev_rotation)
+        else
+            delta_rotation = self.rotation
+        end
+
+        self.prev_rotation = self.rotation
+
+        local delta_origin
+
+        if self.prev_origin then
+            delta_origin = vec3.sub(self.origin, self.prev_origin)
+        else
+            delta_origin = UTILS.vec3_zero()
+        end
+
+        self.prev_origin = self.origin
+
+        local delta_rotation_matrix = UTILS.euler_to_mat4(delta_rotation)
+
+        for _, tbl in ipairs(self.bind_entities) do
+            local entity, pid = tbl.entity, tbl.pid
+
+            local tsf = entity.transform
+
+            local old_pos = tsf:get_pos()
+
+            local rotated_pos = mat4.mul(delta_rotation_matrix, vec3.sub(old_pos, centered_origin))
+
+            local new_pos = vec3.add(vec3.add(rotated_pos, centered_origin), delta_origin)
+
+            tbl.unbind_velocity = vec3.mul(vec3.sub(new_pos, old_pos), PHYSICS_UPDATE_FREQ)
+
+            if pid then
+                player.set_pos(pid, unpack(new_pos))
+
+                local rot = { player.get_rot(pid) }
+
+                player.set_rot(pid, rot[1] + delta_rotation[2], rot[2], rot[3])
+            else
+                tsf:set_pos(new_pos, delta_origin)
+                tsf:set_rot(mat4.mul(delta_rotation_matrix, tsf:get_rot()))
+            end
+        end
+    end
+end
+
 function Contraption:set_pos(pos)
     self.origin = pos
-    local rotation_matrix = UTILS.vec_to_mat(self.rotation)
+    local rotation_matrix = UTILS.euler_to_mat4(self.rotation)
 
     for _, block in pairs(self.blocks) do
         if not block.segment_of then
@@ -370,6 +506,8 @@ function Contraption:set_pos(pos)
             block.logic:update_transform()
         end
     end
+
+    self:update_bound_entities()
 end
 
 function Contraption:move(move)
@@ -392,7 +530,7 @@ end
 
 function Contraption:set_rot(rotation_vector)
     self.rotation = rotation_vector
-    local rotation_matrix = UTILS.vec_to_mat(rotation_vector)
+    local rotation_matrix = UTILS.euler_to_mat4(rotation_vector)
 
     for _, block in pairs(self.blocks) do
         if not block.segment_of then
@@ -404,6 +542,8 @@ function Contraption:set_rot(rotation_vector)
             block.logic:update_transform()
         end
     end
+
+    self:update_bound_entities()
 end
 
 return Contraption

@@ -36,7 +36,7 @@ local function mat4_mul(matrices)
     return result
 end
 
-function UTILS.vec_to_mat(vector)
+function UTILS.euler_to_mat4(vector)
     local matrices = {}
     for pos, axis in ipairs(vector) do
         local vec = { 0, 0, 0 }
@@ -126,6 +126,19 @@ function UTILS.vec3_max(a, b)
     }
 end
 
+function UTILS.vec3_zero()
+    return { 0, 0, 0 }
+end
+
+UTILS.temp_vec3 = UTILS.vec3_zero()
+
+UTILS.temp_vecs3 = {
+    UTILS.vec3_zero(),
+    UTILS.vec3_zero(),
+    UTILS.vec3_zero(),
+    UTILS.vec3_zero()
+}
+
 function UTILS.is_inside_area(x, y, z, min, max)
     return (
             x >= min[1] and y >= min[2] and z >= min[3]
@@ -197,6 +210,14 @@ function UTILS.clamp_angle(angle, min, max)
     local dist_max = math.abs(UTILS.angle_to_180_format(angle - max))
 
     return dist_min <= dist_max and min or max
+end
+
+function UTILS.eulers_delta(new, old)
+    return {
+        -UTILS.angles_diff(new[1], old[1]),
+        -UTILS.angles_diff(new[2], old[2]),
+        -UTILS.angles_diff(new[3], old[3])
+    }
 end
 
 local execute_on_render = { }

@@ -18,3 +18,11 @@ function on_world_open()
 
     require("utils/block_visuals_manager").register_models()
 end
+
+function on_world_tick(tps)
+    if tps then
+        TPS = tps
+    end
+
+    Contraption.tick_contraptions()
+end

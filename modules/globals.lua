@@ -2,6 +2,8 @@
 -- SPDX-License-Identifier: GPL-3.0-only
 
 CHUNK_SIZE = 16
+TPS = 20 -- correcting in on_world_tick
+PHYSICS_UPDATE_FREQ = 60 -- correcting in on_physics_update in block_logic
 
 PHYS_BLOCK_ID = entities.def_index(PACK_ID .. ":phys_block")
 
@@ -22,6 +24,14 @@ PISTON_DISCONDITION_STOP_IN_SRC_POS = 1
 PISTON_DISCONDITION_MANUAL = 2
 
 GLUE_AREAS_INTERACTION_DISTANCE = 10
+
+ENABLE_ENTITIES_BIND_TO_CONTR = true
+BIND_TO_CONTR_ONLY_PLAYERS = false
+
+EXCLUDE_ENTITIES_FROM_BIND_TO_CONTR = {
+    PACK_ID .. ":phys_block",
+    PACK_ID .. ":piston_platform"
+}
 
 ROTATION_MATRICES = {}
 ROTATION_MATRICES.pipe = {
@@ -143,4 +153,25 @@ ROTATION_FACES.stairs = {
     [5] = "-X",
     [6] = "+Z",
     [7] = "+X",
+}
+
+PHYS_BLOCK_ENTITY_BIND_POINTS_COUNT = 8 + 6
+
+PHYS_BLOCK_ENTITY_BIND_POINTS = {
+    { 0.5, 0.5, 0.5 },
+    { -0.5, 0.5, 0.5 },
+    { 0.5, 0.5, -0.5 },
+    { -0.5, 0.5, -0.5 },
+
+    { 0.5, -0.5, 0.5 },
+    { -0.5, -0.5, 0.5 },
+    { 0.5, -0.5, -0.5 },
+    { -0.5, -0.5, -0.5 },
+
+    { 0.5, 0.0, 0.0 },
+    { -0.5, 0.0, 0.0 },
+    { 0.0, 0.0, 0.5 },
+    { 0.0, 0.0, -0.5 },
+    { 0.0, 0.5, 0.0 },
+    { 0.0, -0.5, 0.0 },
 }

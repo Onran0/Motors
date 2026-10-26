@@ -62,6 +62,28 @@ function get_unit_id()
     return unit_id
 end
 
+local ent_bind_points = { }
+
+for i = 1, PHYS_BLOCK_ENTITY_BIND_POINTS_COUNT do
+    ent_bind_points[i] = UTILS.vec3_zero()
+end
+
+function get_entity_bind_points()
+    return ent_bind_points
+end
+
+local function calculate_entity_bind_points(world_pos, world_rot)
+    local size = body:get_size()
+
+    local dest1, dest2 = UTILS.temp_vecs3[1], UTILS.temp_vecs3[2]
+
+    for i = 1, PHYS_BLOCK_ENTITY_BIND_POINTS_COUNT do
+        vec3.mul(PHYS_BLOCK_ENTITY_BIND_POINTS[i], size, dest1)
+        mat4.mul(world_rot, dest1, dest2)
+        vec3.add(world_pos, dest2, ent_bind_points[i])
+    end
+end
+
 function update_transform()
     local contr = Contraption.get(contr_id)
 
@@ -73,7 +95,7 @@ function update_transform()
 
     local rot = bit.band(block_states, 7)
     local min_pos, hitbox = unpack(block.get_hitbox(block_id, rot))
-    body:set_size(vec3.sub(hitbox, { 0.0001, 0.0001, 0.0001 }))
+    body:set_size(hitbox)
     local center = vec3.add(min_pos, vec3.div(hitbox, 2))
 
     local local_offset = vec3.add(block_local_pos, center)
@@ -81,8 +103,14 @@ function update_transform()
 
     local world_pos, world_rot = contr:get_world_pos_and_rot(local_offset, local_rot)
 
+    calculate_entity_bind_points(world_pos, world_rot)
+
     tsf:set_pos(world_pos)
     tsf:set_rot(world_rot)
+end
+
+function on_physics_update(delta)
+    PHYSICS_UPDATE_FREQ = 1.0 / delta
 end
 
 update_transform()
