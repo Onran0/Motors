@@ -3,6 +3,5 @@
     "skeleton-name": "motors:block",
     "blocking": true,
     "solid": true,
-    "body-type": "dynamic",
-    "mass": 100000
+    "body-type": "kinematic"
 }

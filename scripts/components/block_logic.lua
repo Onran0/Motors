@@ -40,6 +40,7 @@ end
 do -- setup physics
     body:set_gravity_scale(0)
     body:set_mass(math.huge)
+    body:set_body_type("kinematic")
 end
 
 function get_states()
@@ -110,6 +111,7 @@ function update_transform()
 end
 
 function on_physics_update(delta)
+    body:set_vel({0,0,0})
     PHYSICS_UPDATE_FREQ = 1.0 / delta
 end
 
