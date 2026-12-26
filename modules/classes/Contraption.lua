@@ -32,6 +32,8 @@ function Contraption.new(origin, glue_areas, id)
     self.active = true
 
     self.bind_entities = { }
+    self.prev_bind_entities = { }
+    self.bind_entities_meta = { }
     self.loaded = true
     self.deferred_data = nil
 
@@ -166,6 +168,8 @@ function Contraption:wakeup()
     self.rotation = tbl.rotation
     self.blocks = blocks
     self.bind_entities = { }
+    self.prev_bind_entities = { }
+    self.bind_entities_meta = { }
 
     self.deferred_data = nil
     self.loaded = true
@@ -239,11 +243,20 @@ function Contraption.tick_contraptions()
     if ENABLE_ENTITIES_BIND_TO_CONTR then
         for _, contr in pairs(CONTRAPTIONS) do
             local t = contr.bind_entities
+            local prev = contr.prev_bind_entities
+            local bind_entities_meta = contr.bind_entities_meta
 
-            if #t > 0 then
-                for i = 1, #t do
-                    t[i] = nil
+            local count = math.max(#t, #prev)
+
+            for i = 1, count do
+                local e = t[i]
+                prev[i] = t[i]
+
+                if e then
+                    bind_entities_meta[e.entity:get_uid()] = e.metadata
                 end
+
+                t[i] = nil
             end
         end
 
@@ -267,6 +280,7 @@ function Contraption.tick_contraptions()
                                     bind_entities[#bind_entities + 1] = {
                                         entity = entity,
                                         pid = pid,
+                                        metadata = contr.bind_entities_meta[entity:get_uid()] or { }
                                     }
 
                                     goto ret
@@ -307,6 +321,39 @@ function Contraption.tick_contraptions()
                     end
 
                     try_to_bind_entity(entity, pid)
+                end
+            end
+        end
+
+        for _, contr in pairs(CONTRAPTIONS) do
+            local curr,
+                  prev,
+                  bind_entities_meta = contr.bind_entities,
+                                       contr.prev_bind_entities,
+                                       contr.bind_entities_meta
+
+            local curr_map = {}
+            local prev_map = {}
+
+            for i = 1, #curr do
+                local ent = curr[i]
+                curr_map[ent.entity:get_uid()] = ent
+            end
+
+            for i = 1, #prev do
+                local ent = prev[i]
+                local uid = ent.entity:get_uid()
+                prev_map[uid] = ent
+
+                if not curr_map[uid] then
+                    contr:on_entity_left(ent)
+                    bind_entities_meta[uid] = nil
+                end
+            end
+
+            for uid, ent in pairs(curr_map) do
+                if not prev_map[uid] then
+                    contr:on_entity_join(ent)
                 end
             end
         end
@@ -439,6 +486,37 @@ function Contraption:__get_blocks_data()
     return data
 end
 
+function Contraption:on_entity_join(entity)
+
+end
+
+function Contraption:on_entity_left(entity)
+    if ENABLE_ENTITIES_BIND_TO_CONTR then
+        local vel = entity.metadata.unbind_velocity
+
+        if entity.pid then
+            local pid = entity.pid
+
+            player.set_vel(
+                    pid,
+                    unpack(vec3.add(
+                            {player.get_vel(pid)},
+                            vel
+                    ))
+            )
+        else
+            local body = entity.entity.rigidbody
+
+            body:set_vel(
+                    vec3.add(
+                            body:get_vel(),
+                            vel
+                    )
+            )
+        end
+    end
+end
+
 function Contraption:update_bound_entities()
     if ENABLE_ENTITIES_BIND_TO_CONTR then
         local centered_origin = vec3.add(self.origin, { 0.5, 0.5, 0.5 })
@@ -476,7 +554,7 @@ function Contraption:update_bound_entities()
 
             local new_pos = vec3.add(vec3.add(rotated_pos, centered_origin), delta_origin)
 
-            tbl.unbind_velocity = vec3.mul(vec3.sub(new_pos, old_pos), PHYSICS_UPDATE_FREQ)
+            tbl.metadata.unbind_velocity = vec3.mul(vec3.sub(new_pos, old_pos), PHYSICS_UPDATE_FREQ)
 
             if pid then
                 player.set_pos(pid, unpack(new_pos))
