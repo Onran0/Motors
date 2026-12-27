@@ -38,6 +38,16 @@ function M.is_assembled(x, y, z)
     return block.get_field(x, y, z, "is_assembled") == 1
 end
 
+function M.get_platform_entity(x, y, z)
+    local e = entities.get(
+            block.get_field(x, y, z, "platform_entity_uid")
+    )
+
+    if e then
+        return e:get_component("motors:piston_platform")
+    end
+end
+
 function M.set_assembled(x, y, z, value)
     if M.is_assembled(x, y, z) == value then
         return

@@ -17,6 +17,7 @@ local src_angle = 0
 local data = table.deep_copy(SAVED_DATA.contr and SAVED_DATA or ARGS)
 
 angle = data.angle
+settings = data
 
 local rotation_matrix = ROTATION_MATRICES.pipe[block.get_rotation(unpack(data.block_pos))]
 local destroy_in_next_frame = false

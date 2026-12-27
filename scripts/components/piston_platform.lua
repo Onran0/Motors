@@ -30,6 +30,7 @@ body:set_gravity_scale(0)
 body:set_mass(math.huge)
 
 extension = data.extension
+settings = data
 
 local destroy_in_next_frame = false
 
