@@ -491,7 +491,7 @@ function Contraption:on_entity_join(entity)
 end
 
 function Contraption:on_entity_left(entity)
-    if ENABLE_ENTITIES_BIND_TO_CONTR then
+    if ENABLE_ENTITIES_BIND_TO_CONTR and ENABLE_ENTITIES_PUSH_WHEN_LEFT_CONTR then
         local vel = entity.metadata.unbind_velocity
 
         if entity.pid then
